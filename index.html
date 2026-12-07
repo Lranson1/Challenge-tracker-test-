@@ -285,7 +285,7 @@ function rotEditor(dis){const R=cleanRot(S.rot);let h='<div class="muted">Gym se
 const norm=s=>Object.assign({},DEF,s||{},{days:(s&&s.days)||{},weights:(s&&s.weights)||{},acts:cleanActs(s&&s.acts),rot:cleanRot(s&&s.rot)});
 function loadLocal(){try{const j=localStorage.getItem('ch-state');if(j)return norm(JSON.parse(j))}catch(e){}return norm({})}
 let S=loadLocal(),view='today',sel=null,P={};
-let ready=false,previewSetup=false,SD=null;
+let ready=!(window.claude&&window.claude.use),previewSetup=false,SD=null;
 let dbDoc=null,canWrite=true,lastJson='',saving=false,dirty=false,timer=null,localNote='';
 let photoCol=null;const photos={};
 function progPhoto(k,ed){
