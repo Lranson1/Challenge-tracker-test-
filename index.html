@@ -160,8 +160,9 @@ input.vh:focus-visible+*{outline:2px solid var(--ink)}
 .mpicks{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .mpick{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mpick:active{border-color:var(--ink)}
+.mpick.sel{border:2px solid var(--ink);font-weight:600}
 .mpick:disabled{opacity:.5}
-.mform{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:8px}
+.mform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .mform input{width:100%}
 .mform .btn{min-height:42px;padding:0 14px}
 .lnk{align-self:flex-start;color:var(--ink2);font-size:13px;text-decoration:underline;min-height:32px}
@@ -289,16 +290,33 @@ let S=loadLocal(),view='today',sel=null,P={};
 let ready=!(window.claude&&window.claude.use),previewSetup=false,SD=null;
 let dbDoc=null,canWrite=true,lastJson='',saving=false,dirty=false,timer=null,localNote='';
 let photoCol=null;const photos={};
+let pvK='',pvFor='';
+function pvMove(d){const k=selKey();if(d===0){pvFor='';pvK='';render();return}const cur=(pvFor===k&&pvK)?pvK:k;const i=keys.indexOf(cur)+d;if(i<0||i>=keys.length)return;pvFor=k;pvK=keys[i];render()}
 function progPhoto(k,ed){
-  const pk='p-'+k;
+  if(pvFor&&pvFor!==k){pvFor='';pvK=''}
+  const pk='p-'+k,vk=(pvFor===k&&pvK)?pvK:k,vpk='p-'+vk;
   if(photoCol&&photos[pk]===undefined)loadPhoto(pk);
-  const ph=photos[pk];
+  if(photoCol&&photos[vpk]===undefined)loadPhoto(vpk);
+  const ph=photos[pk],vph=photos[vpk];
+  const ok=x=>!!x&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x);
+  const i=keys.indexOf(vk);
   let h='';
-  if(ph&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(ph))h+='<img class="evimg" src="'+ph+'" alt="Progress photo, '+esc(fmt(k))+'">';
+  if(ok(ph)||vk!==k){
+    h+='<div data-swipe="1" style="touch-action:pan-y">';
+    if(ok(vph))h+='<img class="evimg" src="'+vph+'" alt="Progress photo, '+esc(fmt(vk))+'">';
+    else h+='<div class="muted" style="height:120px;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(128,128,128,.5);border-radius:8px">'+(vph===null?'Loading...':'No photo for '+esc(fmt(vk)))+'</div>';
+    h+='</div>';
+    h+='<p class="muted num" style="text-align:center;margin:6px 0">'+esc(fmt(vk))+' &middot; swipe to compare days</p>';
+    h+='<div class="two"><button class="btn alt" data-act="pv" data-d="-1"'+(i<=0?' disabled':'')+'>Previous day</button><button class="btn alt" data-act="pv" data-d="1"'+(i>=keys.length-1?' disabled':'')+'>Next day</button></div>';
+    if(vk!==k)h+='<button class="btn alt" data-act="pv" data-d="0">Back to '+esc(fmt(k))+'</button>';
+  }
   h+='<div class="two"><label class="btn alt" for="pwp" style="cursor:pointer">'+(ph?'Change progress photo':'Add a progress photo')+'</label>'+(ph?'<button class="btn alt" data-act="pdel" data-id="'+pk+'"'+(ed?'':' disabled')+'>Remove photo</button>':'')+'</div>';
   h+='<input id="pwp" class="vh" type="file" accept="image/*"'+(ed?'':' disabled')+'>';
   return h;
 }
+let tsx=0,tsy=0,tsw=false;
+document.addEventListener('touchstart',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-swipe]');tsw=!!el;if(el&&e.touches[0]){tsx=e.touches[0].clientX;tsy=e.touches[0].clientY}},{passive:true});
+document.addEventListener('touchend',e=>{if(!tsw)return;tsw=false;const t=e.changedTouches&&e.changedTouches[0];if(!t)return;const dx=t.clientX-tsx,dy=t.clientY-tsy;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.5)pvMove(dx<0?1:-1)},{passive:true});
 function notePhoto(k,ed){
   const pk='n-'+k;
   if(photoCol&&photos[pk]===undefined)loadPhoto(pk);
@@ -389,7 +407,8 @@ const gymOn=()=>S.gymOn!==false,calOn=()=>S.calOn!==false;
 const alcMode=()=>['off','opt','req'].indexOf(S.alc)>-1?S.alc:'off';
 const alcOk=k=>alcMode()!=='req'||!!dayOf(k).alc;
 const sleepOk=k=>sleepMode()!=='req'||(+dayOf(k).sleep>=sleepT());
-const done=k=>{const d=dayOf(k);return (!gymOn()||P[k]==='Rest'||!!d.gym)&&(!calOn()||!!d.ev||!!d.cal)&&sleepOk(k)&&alcOk(k)};
+const dailyActsOk=k=>{const d=dayOf(k);return S.acts.every(a=>+a.target<7||!!d[a.id])};
+const done=k=>{const d=dayOf(k);return (!gymOn()||P[k]==='Rest'||!!d.gym)&&(!calOn()||!!d.ev||!!d.cal)&&dailyActsOk(k)&&sleepOk(k)&&alcOk(k)};
 function stat(k){const t=today();if(k>t)return 'future';if(done(k))return 'done';if(k===t)return 'now';return 'miss'}
 function selKey(){let k=sel||today();if(k<START)k=START;if(k>END)k=END;return k}
 const weekIdx=k=>Math.floor(diff(START,k)/7);
@@ -402,6 +421,7 @@ function getMeals(d){
 }
 const mealTotal=d=>getMeals(d).reduce((s,x)=>s+x.k,0);
 function setMeals(k,arr){S.days[k]=Object.assign({},dayOf(k),{meals:arr,kcal:0});persist()}
+let mSel='';
 function mealsBlock(d,ed){
   const ms=getMeals(d),tot=mealTotal(d),left=CAL-tot,pct=Math.min(100,Math.round(tot/CAL*100));
   const cur=editM>=0&&ms[editM]?ms[editM]:null;
@@ -410,14 +430,14 @@ function mealsBlock(d,ed){
   if(ms.length){
     h+='<div class="mgrid c'+ms.length+'">'+ms.map((x,i)=>'<button class="mchip'+(i===editM?' sel':'')+'" data-act="medit" data-i="'+i+'"'+(ed?'':' disabled')+'><span class="mn">'+esc(x.n)+'</span><span class="mk num">'+x.k+'</span></button>').join('')+'</div>';
   }else h+='<p class="muted">Nothing logged yet. Add breakfast, lunch, snacks and the running total shows above.</p>';
-  h+='<div class="mpicks" role="group" aria-label="Quick meal names">'+['Breakfast','Lunch','Dinner','Snack','Dessert','Drink'].map(n=>'<button type="button" class="mpick" data-act="mpick" data-n="'+n+'"'+(ed?'':' disabled')+'>'+n+'</button>').join('')+'</div>';
-  h+='<div class="mform"><input id="mname" type="text" autocomplete="off" maxlength="20" placeholder="Meal" aria-label="Meal name" value="'+(cur?esc(cur.n):'')+'"'+(ed?'':' disabled')+'><input id="mkcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal" aria-label="Calories" value="'+(cur?cur.k:'')+'"'+(ed?'':' disabled')+'>';
+  h+='<div class="mpicks" role="group" aria-label="Quick meal names">'+['Breakfast','Lunch','Dinner','Snack','Dessert','Drink'].map(n=>'<button type="button" class="mpick'+(n===mSel?' sel':'')+'" data-act="mpick" data-n="'+n+'" aria-pressed="'+(n===mSel?'true':'false')+'"'+(ed?'':' disabled')+'>'+n+'</button>').join('')+'</div>';
+  h+='<div class="mform"><input id="mkcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal" aria-label="Calories" value="'+(cur?cur.k:'')+'"'+(ed?'':' disabled')+'>';
   if(cur)h+='<button class="btn" data-act="msave"'+(ed?'':' disabled')+'>Save</button></div><div class="two"><button class="btn danger" data-act="mdel"'+(ed?'':' disabled')+'>Delete</button><button class="btn alt" data-act="mcancel">Cancel</button></div>';
   else h+='<button class="btn" data-act="madd"'+((ed&&ms.length<MEAL_MAX)?'':' disabled')+'>Add</button></div>'+(ms.length>=MEAL_MAX?'<p class="muted">8 entries is the max for one day.</p>':'');
   return h+'</div>';
 }
 function readMeal(){
-  const n=(document.getElementById('mname').value||'').trim().slice(0,20)||'Meal',v=Math.round(parseFloat(document.getElementById('mkcal').value));
+  const n=String(mSel||'Meal').slice(0,20),v=Math.round(parseFloat(document.getElementById('mkcal').value));
   if(!(v>=1&&v<=5000)){toast('Enter calories between 1 and 5000.');return null}
   return {n,k:v};
 }
@@ -495,7 +515,7 @@ function vToday(){
   if(rest)h+='<div class="row on"><span class="box">'+CHECK+'</span><span class="rt"><b>Rest day</b><small>Recovery counts as done</small></span></div>';
   else h+=row('gym',P[k]+' session','Gym','',!!d.gym,ed);
   }
-  S.acts.forEach(a=>{h+=row(a.id,esc(a.name),'Goal: '+a.target+' a week',w.a[a.id]+' / '+w.tg[a.id],!!d[a.id],ed)});
+  S.acts.forEach(a=>{h+=row(a.id,esc(a.name),(+a.target>=7?'Required every day to complete the day':'Goal: '+a.target+' a week'),w.a[a.id]+' / '+w.tg[a.id],!!d[a.id],ed)});
   if(alcMode()!=='off')h+=row('alc','No alcohol',alcMode()==='req'?'Required to complete the day':'Optional extra, not part of the challenge','',!!d.alc,ed);
   if(sleepMode()!=='off'){const sv=dayOf(k).sleep,rq=sleepMode()==='req';
     h+='<div class="kc"><span style="flex:1;min-width:0"><b style="color:var(--ink);font-size:16px;font-weight:600">Sleep score</b><br><small>'+(rq?'Required: '+sleepT()+' or higher':'Optional extra, not part of the challenge')+'</small></span><input id="sleep" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="0-100" aria-label="Sleep score" value="'+(sv||'')+'"'+(ed?'':' disabled')+'></div>';}
@@ -681,12 +701,13 @@ document.addEventListener('click',e=>{
     if(c&&c.scrollIntoView)c.scrollIntoView({block:'start'});else window.scrollTo(0,0);
   }
   else if(a==='col'){colOpen=!colOpen;render()}
-  else if(a==='madd'){if(!canEdit(k))return;const m=readMeal();if(!m)return;const ms=getMeals(dayOf(k));if(ms.length>=MEAL_MAX)return;setMeals(k,ms.concat([m]));editM=-1;render()}
-  else if(a==='mpick'){const i=document.getElementById('mname');if(i&&!i.disabled){i.value=b.dataset.n;const q=document.getElementById('mkcal');if(q&&!q.value)q.focus()}}
-  else if(a==='medit'){if(!canEdit(k))return;editM=+b.dataset.i;render()}
-  else if(a==='msave'){if(!canEdit(k))return;const m=readMeal();if(!m)return;const ms=getMeals(dayOf(k));if(!ms[editM])return;ms[editM]=m;setMeals(k,ms);editM=-1;render()}
-  else if(a==='mdel'){if(!canEdit(k))return;const ms=getMeals(dayOf(k));ms.splice(editM,1);setMeals(k,ms);editM=-1;render()}
-  else if(a==='mcancel'){editM=-1;render()}
+  else if(a==='madd'){if(!canEdit(k))return;const m=readMeal();if(!m)return;const ms=getMeals(dayOf(k));if(ms.length>=MEAL_MAX)return;setMeals(k,ms.concat([m]));editM=-1;mSel='';render()}
+  else if(a==='mpick'){if(b.disabled)return;mSel=b.dataset.n;document.querySelectorAll('.mpick').forEach(x=>{const on=x.dataset.n===mSel;x.classList.toggle('sel',on);x.setAttribute('aria-pressed',on?'true':'false')});const q=document.getElementById('mkcal');if(q&&!q.value)q.focus()}
+  else if(a==='medit'){if(!canEdit(k))return;editM=+b.dataset.i;const em=getMeals(dayOf(k))[editM];mSel=em?em.n:'';render()}
+  else if(a==='msave'){if(!canEdit(k))return;const m=readMeal();if(!m)return;const ms=getMeals(dayOf(k));if(!ms[editM])return;ms[editM]=m;setMeals(k,ms);editM=-1;mSel='';render()}
+  else if(a==='mdel'){if(!canEdit(k))return;const ms=getMeals(dayOf(k));ms.splice(editM,1);setMeals(k,ms);editM=-1;mSel='';render()}
+  else if(a==='mcancel'){editM=-1;mSel='';render()}
+  else if(a==='pv'){pvMove(parseInt(b.dataset.d,10)||0)}
   else if(a==='pdel'){if(!((b.dataset.id||'').indexOf('n-')===0?(canWrite&&k>=START&&k<=END):canEdit(k)))return;const pid=b.dataset.id||k;photos[pid]='';try{localStorage.removeItem(PHK+pid)}catch(e){}if(photoCol)photoCol.doc(pid).delete().catch(()=>toast('Could not remove the photo online.'));render()}
   else if(a==='end-yes'){
     Object.keys(photos).forEach(x=>{try{localStorage.removeItem(PHK+x)}catch(e){}photos[x]=''});
