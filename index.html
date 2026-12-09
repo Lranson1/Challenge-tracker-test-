@@ -446,7 +446,7 @@ const settingsLocked=()=>today()>=START&&hasActivity();
 function actsCard(dis){
   let h='<section class="card" id="acts-card"><button class="advbtn first" data-act="actst" aria-expanded="'+actsOpen+'"><span>Daily activities</span>'+svg(actsOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button>';
   if(!actsOpen)return h+'</section>';
-  h+='<p class="muted">Switch gym, calories and weight tracking on or off, then add, rename or remove other activities and set a weekly goal for each.</p><div class="list">'+[['gym','Gym sessions','Training and rest days',gymOn()],['cal','Calories','Daily food goal and meal log',calOn()],['wt','Weight tracking','Weigh-ins, start and goal weight',wtOn()]].map(x=>'<button class="row'+(x[3]?' on':'')+'" data-act="builtin" data-f="'+x[0]+'"'+(dis&&x[0]!=='wt'?' disabled':'')+' aria-pressed="'+x[3]+'"><span class="box">'+CHECK+'</span><span class="rt"><b>'+x[1]+'</b><small>'+x[2]+'</small></span></button>').join('')+'</div><div class="acts">';
+  h+='<p class="muted">Switch gym, calories and weight tracking on or off, then add, rename or remove other activities and set a weekly goal for each.</p><div class="list">'+[['gym','Gym sessions','Training and rest days',gymOn()],['cal','Calories','Daily food goal and meal log',calOn()],['wt','Weight tracking','Weigh-ins, start and goal weight',wtOn()]].map(x=>'<button class="row'+(x[3]?' on':'')+'" data-act="builtin" data-f="'+x[0]+'"'+((x[0]==='wt'?(dis&&wtOn()):dis)?' disabled':'')+' aria-pressed="'+x[3]+'"><span class="box">'+CHECK+'</span><span class="rt"><b>'+x[1]+'</b><small>'+x[2]+'</small></span></button>').join('')+'</div><div class="acts">';
   S.acts.forEach(a=>{h+='<div class="arow"><input type="text" maxlength="40" aria-label="Activity name" data-an="'+a.id+'" value="'+esc(a.name)+'"'+dis+'><input type="number" min="1" max="7" inputmode="numeric" aria-label="Times per week" data-at="'+a.id+'" value="'+a.target+'"'+dis+'><span class="muted">/ wk</span><button class="x" data-act="adel" data-id="'+a.id+'" aria-label="Delete '+esc(a.name)+'"'+dis+'>'+svg('<path d="M6 6l12 12M18 6L6 18"/>',18)+'</button></div>'});
   h+='</div><button class="btn alt" data-act="aadd"'+((dis||S.acts.length>=8)?' disabled':'')+'>Add an activity</button></section>';
   return h;
@@ -673,7 +673,7 @@ document.addEventListener('click',e=>{
   else if(a==='go'){sel=b.dataset.k;view='today';render();window.scrollTo(0,0)}
   else if(a==='tab'){view=b.dataset.v;confirmEnd=false;render();window.scrollTo(0,0)}
   else if(a==='aadd'){if(settingsLocked()||S.acts.length>=8)return;S.acts=S.acts.concat([{id:'a'+Date.now().toString(36),name:'New activity',target:1}]);persist();render()}
-  else if(a==='builtin'){if(b.dataset.f==='wt'){S.wtOn=!wtOn();persist();render();return}if(settingsLocked())return;if(b.dataset.f==='gym')S.gymOn=!gymOn();else S.calOn=!calOn();persist();render()}
+  else if(a==='builtin'){if(b.dataset.f==='wt'){if(settingsLocked()&&wtOn()){toast('Weight tracking is locked while a challenge is running.');return}S.wtOn=!wtOn();persist();render();return}if(settingsLocked())return;if(b.dataset.f==='gym')S.gymOn=!gymOn();else S.calOn=!calOn();persist();render()}
   else if(a==='setup-preview'){previewSetup=true;sdInit();render();window.scrollTo(0,0)}
   else if(a==='setup-close'){previewSetup=false;SD=null;view='settings';render();window.scrollTo(0,0)}
   else if(a==='setup-go'){
