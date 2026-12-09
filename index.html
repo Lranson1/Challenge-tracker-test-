@@ -237,7 +237,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 <script>
 (function(){
 let START='2026-12-06', END='2027-01-20';
-let CAL=1800, EV_MAX=3, W0=83.5, WG=80;
+let CAL=1800, EV_MAX=3, W0=null, WG=null;
 const RUN_T=2, PB_MAX=3;
 const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const DOWF=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -273,8 +273,8 @@ function applyCfg(){
   const c=+S.cal,e=parseInt(S.evMax,10),a=+S.w0,g=+S.wg;
   CAL=c>=500&&c<=10000?c:1800;
   EV_MAX=isFinite(e)&&e>=0&&e<=10?e:3;
-  W0=a>30&&a<300?a:83.5;
-  WG=g>30&&g<300?g:80;
+  W0=a>30&&a<300?a:null;
+  WG=g>30&&g<300?g:null;
   const okd=k=>/^\d{4}-\d{2}-\d{2}$/.test(k||'')&&fk(pd(k))===k;
   let ds=okd(S.start)?S.start:'2026-12-06',de=okd(S.end)?S.end:'2027-01-20';
   if(diff(ds,de)<6||diff(ds,de)>365){ds='2026-12-06';de='2027-01-20'}
@@ -291,7 +291,7 @@ let ready=!(window.claude&&window.claude.use),previewSetup=false,SD=null;
 let dbDoc=null,canWrite=true,lastJson='',saving=false,dirty=false,timer=null,localNote='';
 let photoCol=null;const photos={};
 let pvK='',pvFor='';
-function pvMove(d){const k=selKey();if(d===0){pvFor='';pvK='';render();return}const cur=(pvFor===k&&pvK)?pvK:k;const i=keys.indexOf(cur)+d;if(i<0||i>=keys.length)return;pvFor=k;pvK=keys[i];render()}
+function pvMove(d){const ae=document.activeElement;if(ae&&ae.id==='wt'&&ae.blur)ae.blur();const k=selKey();if(d===0){pvFor='';pvK='';render();return}const cur=(pvFor===k&&pvK)?pvK:k;const i=keys.indexOf(cur)+d;if(i<0||i>=keys.length)return;pvFor=k;pvK=keys[i];render()}
 function progPhoto(k,ed){
   if(pvFor&&pvFor!==k){pvFor='';pvK=''}
   const pk='p-'+k,vk=(pvFor===k&&pvK)?pvK:k,vpk='p-'+vk;
@@ -403,7 +403,7 @@ function rotStart(){return keys.indexOf(S.rotStart)>-1?S.rotStart:START}
 const dayOf=k=>S.days[k]||{};
 const sleepMode=()=>['off','opt','req'].indexOf(S.sleep)>-1?S.sleep:'off';
 const sleepT=()=>{const v=Math.round(+S.sleepT);return v>=1&&v<=100?v:80};
-const gymOn=()=>S.gymOn!==false,calOn=()=>S.calOn!==false;
+const gymOn=()=>S.gymOn!==false,calOn=()=>S.calOn!==false,wtOn=()=>S.wtOn!==false;
 const alcMode=()=>['off','opt','req'].indexOf(S.alc)>-1?S.alc:'off';
 const alcOk=k=>alcMode()!=='req'||!!dayOf(k).alc;
 const sleepOk=k=>sleepMode()!=='req'||(+dayOf(k).sleep>=sleepT());
@@ -446,7 +446,7 @@ const settingsLocked=()=>today()>=START&&hasActivity();
 function actsCard(dis){
   let h='<section class="card" id="acts-card"><button class="advbtn first" data-act="actst" aria-expanded="'+actsOpen+'"><span>Daily activities</span>'+svg(actsOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button>';
   if(!actsOpen)return h+'</section>';
-  h+='<p class="muted">Switch gym and calories on or off, then add, rename or remove other activities and set a weekly goal for each.</p><div class="list">'+[['gym','Gym sessions','Training and rest days',gymOn()],['cal','Calories','Daily food goal and meal log',calOn()]].map(x=>'<button class="row'+(x[3]?' on':'')+'" data-act="builtin" data-f="'+x[0]+'"'+(dis?' disabled':'')+' aria-pressed="'+x[3]+'"><span class="box">'+CHECK+'</span><span class="rt"><b>'+x[1]+'</b><small>'+x[2]+'</small></span></button>').join('')+'</div><div class="acts">';
+  h+='<p class="muted">Switch gym, calories and weight tracking on or off, then add, rename or remove other activities and set a weekly goal for each.</p><div class="list">'+[['gym','Gym sessions','Training and rest days',gymOn()],['cal','Calories','Daily food goal and meal log',calOn()],['wt','Weight tracking','Weigh-ins, start and goal weight',wtOn()]].map(x=>'<button class="row'+(x[3]?' on':'')+'" data-act="builtin" data-f="'+x[0]+'"'+(dis&&x[0]!=='wt'?' disabled':'')+' aria-pressed="'+x[3]+'"><span class="box">'+CHECK+'</span><span class="rt"><b>'+x[1]+'</b><small>'+x[2]+'</small></span></button>').join('')+'</div><div class="acts">';
   S.acts.forEach(a=>{h+='<div class="arow"><input type="text" maxlength="40" aria-label="Activity name" data-an="'+a.id+'" value="'+esc(a.name)+'"'+dis+'><input type="number" min="1" max="7" inputmode="numeric" aria-label="Times per week" data-at="'+a.id+'" value="'+a.target+'"'+dis+'><span class="muted">/ wk</span><button class="x" data-act="adel" data-id="'+a.id+'" aria-label="Delete '+esc(a.name)+'"'+dis+'>'+svg('<path d="M6 6l12 12M18 6L6 18"/>',18)+'</button></div>'});
   h+='</div><button class="btn alt" data-act="aadd"'+((dis||S.acts.length>=8)?' disabled':'')+'>Add an activity</button></section>';
   return h;
@@ -468,8 +468,10 @@ function streak(){
   let n=0;while(k>=START&&done(k)){n++;k=addd(k,-1)}return n;
 }
 const latestW=()=>{const ks=Object.keys(S.weights).sort();return ks.length?S.weights[ks[ks.length-1]]:W0};
+const gainGoal=()=>W0!=null&&WG!=null&&WG>W0;
+const toGo=c=>(WG==null||c==null)?null:(gainGoal()?WG-c:c-WG);
 const tgt=k=>W0-(W0-WG)*Math.min(1,Math.max(0,diff(START,k)/(N-1)));
-function wtext(){const c=latestW(),g=c-WG;return 'Latest '+c.toFixed(1)+' kg · '+(g>0.049?g.toFixed(1)+' kg to go':'goal reached')}
+function wtext(){const c=latestW(),g=toGo(c);if(c==null)return 'Add a weigh-in to start tracking';return 'Latest '+c.toFixed(1)+' kg'+(g==null?'':' · '+(g>0.049?g.toFixed(1)+' kg to go':'goal reached'))}
 
 /* icons */
 const svg=(p,w)=>'<svg viewBox="0 0 24 24" width="'+(w||22)+'" height="'+(w||22)+'" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
@@ -536,8 +538,9 @@ function vToday(){
   }
   h+='<p class="muted">'+(EV_MAX-used)+' of '+EV_MAX+' left</p></section>';
   }
-  h+='<section class="card"><h3>Weigh-in</h3><label class="wi" for="wt"><input id="wt" type="number" step="0.1" inputmode="decimal" placeholder="kg" value="'+(S.weights[k]||'')+'"'+(ed?'':' disabled')+'><span>kg</span></label>'+
-    '<p class="muted num" id="wnote">'+wtext()+'</p>'+(k>=START?'<p class="muted num">Target path for this day: '+tgt(k).toFixed(1)+' kg</p>':'')+progPhoto(k,ed)+'</section>';
+  const wvk=(pvFor===k&&pvK)?pvK:k;
+  if(wtOn())h+='<section class="card"><h3>Weigh-in</h3>'+(wvk!==k?'<p class="muted num">Weight for '+esc(fmt(wvk))+'</p>':'')+'<label class="wi" for="wt"><input id="wt" data-wk="'+wvk+'" type="number" step="0.1" inputmode="decimal" placeholder="kg" value="'+(S.weights[wvk]||'')+'"'+(canEdit(wvk)?'':' disabled')+'><span>kg</span></label>'+
+    '<p class="muted num" id="wnote">'+wtext()+'</p>'+(wvk>=START&&W0!=null&&WG!=null?'<p class="muted num">Target path for this day: '+tgt(wvk).toFixed(1)+' kg</p>':'')+progPhoto(k,ed)+'</section>';
   return h;
 }
 
@@ -564,15 +567,15 @@ function chart(){
   const Wd=340,H=210,L=36,R=14,T=14,B=26;
   const ws=Object.keys(S.weights).filter(k=>k>=START&&k<=END).sort().map(k=>[k,S.weights[k]]);
   const vals=ws.map(x=>x[1]);
-  const lo=Math.floor(Math.min.apply(null,[WG].concat(vals))-0.5),hi=Math.ceil(Math.max.apply(null,[W0].concat(vals))+0.5);
+  const all=[WG,W0].filter(x=>x!=null).concat(vals),lo=all.length?Math.floor(Math.min.apply(null,all)-0.5):70,hi=all.length?Math.ceil(Math.max.apply(null,all)+0.5):90;
   const X=k=>L+(Wd-L-R)*diff(START,k)/(N-1),Y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
-  let o='<svg viewBox="0 0 '+Wd+' '+H+'" role="img" aria-label="Weight chart. Start '+W0+' kg, goal '+WG+' kg, latest '+latestW().toFixed(1)+' kg">';
+  let o='<svg viewBox="0 0 '+Wd+' '+H+'" role="img" aria-label="Weight chart'+(W0!=null?'. Start '+W0+' kg':'')+(WG!=null?', goal '+WG+' kg':'')+(latestW()!=null?', latest '+latestW().toFixed(1)+' kg':'')+'">';
   const step=(hi-lo)>8?2:1;
   for(let v=lo;v<=hi;v+=step){o+='<line class="g" x1="'+L+'" x2="'+(Wd-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"/><text class="tl" x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v+'</text>'}
   [[START,'start'],[addd(START,Math.floor((N-1)/2)),'middle'],[END,'end']].forEach(a=>{o+='<text class="tl" x="'+X(a[0])+'" y="'+(H-8)+'" text-anchor="'+a[1]+'">'+pd(a[0]).getDate()+' '+MON[pd(a[0]).getMonth()]+'</text>'});
-  o+='<line class="gl" x1="'+L+'" x2="'+(Wd-R)+'" y1="'+Y(WG)+'" y2="'+Y(WG)+'"/><text class="tl" x="'+(Wd-R)+'" y="'+(Y(WG)-5)+'" text-anchor="end">Goal '+WG+' kg</text>';
-  o+='<line class="tp" x1="'+X(START)+'" y1="'+Y(W0)+'" x2="'+X(END)+'" y2="'+Y(WG)+'"/>';
-  const pts=[[START,W0]].concat(ws.filter(x=>x[0]!==START));
+  if(WG!=null)o+='<line class="gl" x1="'+L+'" x2="'+(Wd-R)+'" y1="'+Y(WG)+'" y2="'+Y(WG)+'"/><text class="tl" x="'+(Wd-R)+'" y="'+(Y(WG)-5)+'" text-anchor="end">Goal '+WG+' kg</text>';
+  if(W0!=null&&WG!=null)o+='<line class="tp" x1="'+X(START)+'" y1="'+Y(W0)+'" x2="'+X(END)+'" y2="'+Y(WG)+'"/>';
+  const pts=(W0!=null?[[START,W0]]:[]).concat(ws.filter(x=>W0==null||x[0]!==START));
   if(pts.length>1)o+='<path class="wl" d="'+pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ')+'"/>';
   pts.forEach((p,i)=>{o+='<circle class="wp'+(i===pts.length-1?' last':'')+'" cx="'+X(p[0]).toFixed(1)+'" cy="'+Y(p[1]).toFixed(1)+'" r="'+(i===pts.length-1?5:3.5)+'"/>'});
   return o+'</svg>';
@@ -597,7 +600,7 @@ function vSettings(){
   const locked=settingsLocked(),dis=locked?' disabled':'';
   const sc=SCHEMES.some(x=>x[0]===S.scheme)?S.scheme:'green',md=(S.mode==='dark'||S.mode==='black')?S.mode:'light';
   h+='<section class="card"><button class="advbtn first" data-act="adv" aria-expanded="'+advOpen+'"><span>Challenge</span>'+svg(advOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button></section>';
-  if(advOpen)h+='<section class="card"><label class="muted" for="c-name">Challenge name</label><input id="c-name" type="text" maxlength="30" placeholder="'+N+' day challenge" value="'+esc(S.name||'')+'">'+'<label class="muted" for="rest">Take a rest day after every</label><select id="rest"'+dis+'>'+[1,2,3,4,5,6,7].map(n=>'<option value="'+n+'"'+(n===re?' selected':'')+'>'+n+(n===1?' training day':' training days')+'</option>').join('')+'</select>'+rotEditor(dis)+'<label class="muted" for="rotstart">Start the rotation on</label><select id="rotstart"'+dis+'>'+keys.slice(0,14).map(k=>'<option value="'+k+'"'+(k===rotStart()?' selected':'')+'>'+fmt(k)+'</option>').join('')+'</select><div class="cfg"><label class="muted" for="c-start">Challenge starts</label><input id="c-start" type="date" value="'+START+'"'+dis+'><label class="muted" for="c-end">Challenge ends</label><input id="c-end" type="date" value="'+END+'"'+dis+'><label class="muted" for="c-w0">Start weight (kg)</label><input id="c-w0" data-cfg="w0" type="number" step="0.1" inputmode="decimal" value="'+W0+'"'+dis+'><label class="muted" for="c-wg">Goal weight (kg)</label><input id="c-wg" data-cfg="wg" type="number" step="0.1" inputmode="decimal" value="'+WG+'"'+dis+'><label class="muted" for="c-cal">Daily calories (kcal)</label><input id="c-cal" data-cfg="cal" type="number" step="50" inputmode="numeric" value="'+CAL+'"'+dis+'><label class="muted" for="c-ev">Event days allowed</label><input id="c-ev" data-cfg="evMax" type="number" min="0" max="10" step="1" inputmode="numeric" value="'+EV_MAX+'"'+dis+'><label class="muted" for="c-sleep">Sleep score</label><select id="c-sleep">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===sleepMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+(sleepMode()==='req'?'<label class="muted" for="c-sleept">Minimum sleep score</label><input id="c-sleept" type="number" min="1" max="100" step="1" inputmode="numeric" value="'+sleepT()+'"'+dis+'>':'')+'<label class="muted" for="c-alc">No alcohol</label><select id="c-alc">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===alcMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+'</div><p class="muted">Your gym sessions keep rotating across your training days. Days before the rotation starts show as rest. Changing settings reshuffles the whole plan.</p>'+(locked?'<p class="warn">Locked in. These can&#39;t be changed while your challenge is running.</p>':'')+'</section>';
+  if(advOpen)h+='<section class="card"><label class="muted" for="c-name">Challenge name</label><input id="c-name" type="text" maxlength="30" placeholder="'+N+' day challenge" value="'+esc(S.name||'')+'">'+'<label class="muted" for="rest">Take a rest day after every</label><select id="rest"'+dis+'>'+[1,2,3,4,5,6,7].map(n=>'<option value="'+n+'"'+(n===re?' selected':'')+'>'+n+(n===1?' training day':' training days')+'</option>').join('')+'</select>'+rotEditor(dis)+'<label class="muted" for="rotstart">Start the rotation on</label><select id="rotstart"'+dis+'>'+keys.slice(0,14).map(k=>'<option value="'+k+'"'+(k===rotStart()?' selected':'')+'>'+fmt(k)+'</option>').join('')+'</select><div class="cfg"><label class="muted" for="c-start">Challenge starts</label><input id="c-start" type="date" value="'+START+'"'+dis+'><label class="muted" for="c-end">Challenge ends</label><input id="c-end" type="date" value="'+END+'"'+dis+'>'+(wtOn()?'<label class="muted" for="c-w0">Start weight (kg)</label><input id="c-w0" data-cfg="w0" type="number" step="0.1" inputmode="decimal" placeholder="Optional" value="'+(W0==null?'':W0)+'"'+(locked&&W0!=null?' disabled':'')+'><label class="muted" for="c-wg">Goal weight (kg)</label><input id="c-wg" data-cfg="wg" type="number" step="0.1" inputmode="decimal" placeholder="Optional" value="'+(WG==null?'':WG)+'"'+(locked&&WG!=null?' disabled':'')+'>':'')+'<label class="muted" for="c-cal">Daily calories (kcal)</label><input id="c-cal" data-cfg="cal" type="number" step="50" inputmode="numeric" value="'+CAL+'"'+dis+'><label class="muted" for="c-ev">Event days allowed</label><input id="c-ev" data-cfg="evMax" type="number" min="0" max="10" step="1" inputmode="numeric" value="'+EV_MAX+'"'+dis+'><label class="muted" for="c-sleep">Sleep score</label><select id="c-sleep">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===sleepMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+(sleepMode()==='req'?'<label class="muted" for="c-sleept">Minimum sleep score</label><input id="c-sleept" type="number" min="1" max="100" step="1" inputmode="numeric" value="'+sleepT()+'"'+dis+'>':'')+'<label class="muted" for="c-alc">No alcohol</label><select id="c-alc">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===alcMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+'</div><p class="muted">Your gym sessions keep rotating across your training days. Days before the rotation starts show as rest. Changing settings reshuffles the whole plan.</p>'+(locked?'<p class="warn">Locked in. These can&#39;t be changed while your challenge is running.</p>':'')+'</section>';
   h+=actsCard(dis);
   h+='<section class="card"><button class="advbtn first" data-act="col" aria-expanded="'+colOpen+'"><span>Appearance</span>'+svg(colOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button>'+(colOpen?'<div class="muted" id="lbl-scheme">Colour scheme</div><div class="swatches" role="group" aria-labelledby="lbl-scheme">'+SCHEMES.map(x=>'<button class="sw'+(x[0]===sc?' on':'')+'" data-act="scheme" data-s="'+x[0]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===sc)+'" style="--sa:'+x[2]+';--sd:'+x[3]+'"></button>').join('')+'</div>'+'<div class="muted" id="lbl-mode">Appearance</div><div class="seg" role="group" aria-labelledby="lbl-mode">'+MODES.map(x=>'<button data-act="mode" data-m="'+x[0]+'" aria-pressed="'+(x[0]===md)+'" class="'+(x[0]===md?'on':'')+'">'+x[1]+'</button>').join('')+'</div>':'')+'</section>';
   h+='<section class="card"><h3>Feedback</h3><p class="muted">Ideas, bugs or just want to say hi? Join the Challengers on Discord.</p><a class="btn" href="https://discord.gg/frHcdHnmm3" target="_blank" rel="noopener noreferrer">Join our Discord</a></section>';
@@ -615,8 +618,8 @@ function vSetup(){
   h+='<section class="card"><label class="muted" for="su-name">Challenge name</label><input id="su-name" type="text" maxlength="30" placeholder="My challenge" value="'+esc(SD.name)+'">'+
     '<label class="muted" for="su-start">Start date</label><input id="su-start" type="date" value="'+esc(SD.start)+'">'+
     '<label class="muted" for="su-len">How long</label><select id="su-len">'+[14,21,30,45,60,90].map(n=>'<option value="'+n+'"'+(String(n)===String(SD.len)?' selected':'')+'>'+n+' days</option>').join('')+'</select>'+
-    '<label class="muted" for="su-w0">Current weight (kg)</label><input id="su-w0" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 82.5" value="'+esc(SD.w0)+'">'+
-    '<label class="muted" for="su-wg">Goal weight (kg)</label><input id="su-wg" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 78" value="'+esc(SD.wg)+'">'+
+    '<label class="muted" for="su-w0">Current weight (kg, optional)</label><input id="su-w0" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 82.5" value="'+esc(SD.w0)+'">'+
+    '<label class="muted" for="su-wg">Goal weight (kg, optional)</label><input id="su-wg" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 78" value="'+esc(SD.wg)+'"><p class="muted">Weight is optional. Leave these blank if you do not want to track it. You can switch it on any time in Settings.</p>'+
     '<label class="muted" for="su-cal">Daily calories (kcal)</label><input id="su-cal" type="number" step="50" inputmode="numeric" value="'+esc(SD.cal)+'"></section>';
   h+='<p class="muted">Gym rotation, extra activities, sleep, alcohol and colours are all in Settings once you are in.</p>';
   h+=pv?'<button class="btn alt" data-act="setup-close">Close preview</button>':'<button class="btn" data-act="setup-go">Start challenge</button>';
@@ -627,10 +630,10 @@ function vProg(){
   S.acts.forEach(a=>{ac[a.id]=0});
   keys.forEach(k=>{const d=dayOf(k);if(d.gym)g++;S.acts.forEach(a=>{if(d[a.id])ac[a.id]++});if(k<=t){elapsed++;if(done(k))dn++}});
   const sls=keys.map(k=>+dayOf(k).sleep).filter(v=>v>0);
-  const c=latestW(),pace=((W0-WG)/(N/7)).toFixed(2);
-  let h='<header class="hero"><div class="kick">'+W0+' kg to '+WG+' kg</div><h2 style="font:700 44px/1 var(--f-display);text-transform:uppercase">Progress</h2></header>';
-  h+='<section class="card"><div class="dayno"><span class="n num" style="font-size:60px">'+c.toFixed(1)+'</span><span class="of">kg</span><span class="left num">'+(c-WG>0.049?(c-WG).toFixed(1)+' kg to go':'Goal reached')+'</span></div>'+
-    '<div class="chartw">'+chart()+'</div><p class="muted">Dashed line is the target path, about '+pace+' kg a week.</p></section>';
+  const c=latestW(),both=W0!=null&&WG!=null,pace=both?(Math.abs(W0-WG)/(N/7)).toFixed(2):'',tg=toGo(c);
+  let h='<header class="hero"><div class="kick">'+(both?W0+' kg to '+WG+' kg':'Challenge progress')+'</div><h2 style="font:700 44px/1 var(--f-display);text-transform:uppercase">Progress</h2></header>';
+  if(wtOn())h+='<section class="card"><div class="dayno"><span class="n num" style="font-size:60px">'+(c==null?'-':c.toFixed(1))+'</span><span class="of">kg</span><span class="left num">'+(tg==null?'':(tg>0.049?tg.toFixed(1)+' kg to go':'Goal reached'))+'</span></div>'+
+    '<div class="chartw">'+chart()+'</div>'+(both?'<p class="muted">Dashed line is the target path, about '+pace+' kg a week.</p>':'')+'</section>';
   h+='<section class="card"><h3>Totals</h3><dl class="stats">'+
     '<dt>Days complete</dt><dd>'+dn+' of '+Math.max(0,Math.min(elapsed,N))+'</dd>'+
     '<dt>Current streak</dt><dd>'+streak()+' '+(streak()===1?'day':'days')+'</dd>'+
@@ -670,7 +673,7 @@ document.addEventListener('click',e=>{
   else if(a==='go'){sel=b.dataset.k;view='today';render();window.scrollTo(0,0)}
   else if(a==='tab'){view=b.dataset.v;confirmEnd=false;render();window.scrollTo(0,0)}
   else if(a==='aadd'){if(settingsLocked()||S.acts.length>=8)return;S.acts=S.acts.concat([{id:'a'+Date.now().toString(36),name:'New activity',target:1}]);persist();render()}
-  else if(a==='builtin'){if(settingsLocked())return;if(b.dataset.f==='gym')S.gymOn=!gymOn();else S.calOn=!calOn();persist();render()}
+  else if(a==='builtin'){if(b.dataset.f==='wt'){S.wtOn=!wtOn();persist();render();return}if(settingsLocked())return;if(b.dataset.f==='gym')S.gymOn=!gymOn();else S.calOn=!calOn();persist();render()}
   else if(a==='setup-preview'){previewSetup=true;sdInit();render();window.scrollTo(0,0)}
   else if(a==='setup-close'){previewSetup=false;SD=null;view='settings';render();window.scrollTo(0,0)}
   else if(a==='setup-go'){
@@ -678,10 +681,11 @@ document.addEventListener('click',e=>{
     const okd=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||'')&&fk(pd(x))===x;
     const len=parseInt(SD.len,10),w0=parseFloat(SD.w0),wg=parseFloat(SD.wg),cal=parseInt(SD.cal,10);
     if(!okd(SD.start)){toast('Pick a start date.');return}
-    if(!(w0>30&&w0<300)){toast('Enter your current weight in kg.');return}
-    if(!(wg>30&&wg<300)){toast('Enter your goal weight in kg.');return}
+    const hasW0=String(SD.w0||'').trim()!=='',hasWg=String(SD.wg||'').trim()!=='';
+    if(hasW0&&!(w0>30&&w0<300)){toast('Enter your current weight in kg, or leave it blank.');return}
+    if(hasWg&&!(wg>30&&wg<300)){toast('Enter your goal weight in kg, or leave it blank.');return}
     if(!(cal>=500&&cal<=10000)){toast('Enter daily calories between 500 and 10000.');return}
-    S=norm(Object.assign({},S,{setupDone:true,name:String(SD.name||'').trim().slice(0,30),start:SD.start,end:addd(SD.start,(len>=14?len:30)-1),w0:Math.round(w0*10)/10,wg:Math.round(wg*10)/10,cal:cal,acts:[],rotStart:'',days:{},weights:{}}));
+    S=norm(Object.assign({},S,{setupDone:true,name:String(SD.name||'').trim().slice(0,30),start:SD.start,end:addd(SD.start,(len>=14?len:30)-1),wtOn:hasW0||hasWg,w0:hasW0?Math.round(w0*10)/10:'',wg:hasWg?Math.round(wg*10)/10:'',cal:cal,acts:[],rotStart:'',days:{},weights:{}}));
     SD=null;sel=null;view='today';persist();render();window.scrollTo(0,0);
     toast('You are set. Add extra activities any time in Settings.');
   }
@@ -713,7 +717,7 @@ document.addEventListener('click',e=>{
     Object.keys(photos).forEach(x=>{try{localStorage.removeItem(PHK+x)}catch(e){}photos[x]=''});
     if(photoCol)photoCol.get().then(s=>s.docs.forEach(d=>photoCol.doc(d.id).delete().catch(()=>{}))).catch(()=>{});
     const tm=addd(today(),1);
-    S=norm({scheme:S.scheme,mode:S.mode,name:S.name,acts:S.acts,restEvery:S.restEvery,rot:S.rot,cal:S.cal,evMax:S.evMax,sleep:S.sleep,sleepT:S.sleepT,alc:S.alc,gymOn:S.gymOn,calOn:S.calOn,setupDone:true,w0:latestW(),wg:S.wg,start:tm,end:addd(tm,45)});
+    S=norm({scheme:S.scheme,mode:S.mode,name:S.name,acts:S.acts,restEvery:S.restEvery,rot:S.rot,cal:S.cal,evMax:S.evMax,sleep:S.sleep,sleepT:S.sleepT,alc:S.alc,gymOn:S.gymOn,calOn:S.calOn,wtOn:S.wtOn,setupDone:true,w0:latestW()==null?'':latestW(),wg:S.wg,start:tm,end:addd(tm,45)});
     confirmEnd=false;sel=null;view='settings';advOpen=true;persist();render();window.scrollTo(0,0);
     toast('Challenge ended. Set your new dates and go again.');
   }
@@ -721,10 +725,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.id||t.id.slice(0,3)!=='su-')return;if(!SD)sdInit();SD[t.id.slice(3)]=t.value});
 document.addEventListener('change',e=>{
   const t=e.target,k=selKey();
-  if((t.id==='rest'||t.id==='rotstart'||t.id==='c-start'||t.id==='c-end'||t.id==='c-sleept'||(t.dataset&&(t.dataset.rn||t.dataset.cfg||t.dataset.an||t.dataset.at)))&&settingsLocked()){render();return}
+  if((t.id==='rest'||t.id==='rotstart'||t.id==='c-start'||t.id==='c-end'||t.id==='c-sleept'||(t.dataset&&(t.dataset.rn||(t.dataset.cfg&&!((t.dataset.cfg==='w0'&&W0==null)||(t.dataset.cfg==='wg'&&WG==null)))||t.dataset.an||t.dataset.at)))&&settingsLocked()){render();return}
   if(t.id==='kcal'){if(!canEdit(k))return;const v=parseInt(t.value,10),n=isFinite(v)&&v>0?v:0;S.days[k]=Object.assign({},dayOf(k),{kcal:n});persist();
     const o=document.getElementById('over');if(o)o.textContent=n>CAL?(n-CAL)+' over':(n?'Under goal':'')}
-  else if(t.id==='wt'){if(!canEdit(k))return;const v=parseFloat(t.value);if(isFinite(v)&&v>30&&v<300)S.weights[k]=Math.round(v*10)/10;else delete S.weights[k];persist();
+  else if(t.id==='wt'){const wk=(t.dataset&&keys.indexOf(t.dataset.wk)>-1)?t.dataset.wk:k;if(!canEdit(wk))return;const v=parseFloat(t.value);if(isFinite(v)&&v>30&&v<300)S.weights[wk]=Math.round(v*10)/10;else delete S.weights[wk];persist();
     const o=document.getElementById('wnote');if(o)o.textContent=wtext()}
   else if(t.id==='sleep'){if(!canEdit(k))return;const v=Math.round(parseFloat(t.value));const d=Object.assign({},dayOf(k));if(v>=0&&v<=100&&t.value!=='')d.sleep=v;else delete d.sleep;S.days[k]=d;persist();render()}
   else if(t.id==='c-sleep'){if(!canWrite)return;const nv=t.value;if(settingsLocked()&&(nv==='req'||sleepMode()==='req')){toast('Making sleep required (or removing it) is locked while the challenge is running.');render();return}S.sleep=nv;persist();render()}
@@ -762,6 +766,7 @@ document.addEventListener('change',e=>{
   }
   else if(t.dataset&&t.dataset.cfg){
     const f=t.dataset.cfg,v=parseFloat(t.value);
+    if((f==='w0'||f==='wg')&&t.value.trim()===''){S[f]='';persist();render();return}
     const ok=isFinite(v)&&((f==='w0'||f==='wg')?(v>30&&v<300):f==='cal'?(v>=500&&v<=10000):(v>=0&&v<=10));
     if(ok){S[f]=(f==='w0'||f==='wg')?Math.round(v*10)/10:Math.round(v);persist()}
     render();
