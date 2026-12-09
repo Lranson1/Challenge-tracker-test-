@@ -608,7 +608,7 @@ function vSettings(){
   return h;
 }
 const needSetup=()=>ready&&!S.setupDone&&!hasActivity();
-function sdInit(){SD={name:'',start:today(),len:'30',w0:'',wg:'',cal:String(CAL)}}
+function sdInit(){SD={name:'',start:today(),len:'30',w0:'',wg:'',cal:''}}
 function vSetup(){
   if(!SD)sdInit();
   const pv=previewSetup;
@@ -620,8 +620,8 @@ function vSetup(){
     '<label class="muted" for="su-len">How long</label><select id="su-len">'+[14,21,30,45,60,90].map(n=>'<option value="'+n+'"'+(String(n)===String(SD.len)?' selected':'')+'>'+n+' days</option>').join('')+'</select>'+
     '<label class="muted" for="su-w0">Current weight (kg, optional)</label><input id="su-w0" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 82.5" value="'+esc(SD.w0)+'">'+
     '<label class="muted" for="su-wg">Goal weight (kg, optional)</label><input id="su-wg" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 78" value="'+esc(SD.wg)+'"><p class="muted">Weight is optional. Leave these blank if you do not want to track it. You can switch it on any time in Settings.</p>'+
-    '<label class="muted" for="su-cal">Daily calories (kcal)</label><input id="su-cal" type="number" step="50" inputmode="numeric" value="'+esc(SD.cal)+'"></section>';
-  h+='<section class="card"><h3>Starter activities</h3><p class="muted">These are added to get you going. Rename, change or remove them any time in Settings.</p><ul style="margin:8px 0 0;padding-left:20px"><li>Running, 2 a week</li><li>Sport session, 3 a week</li><li>10k steps, 5 a week</li></ul></section>';
+    '<label class="muted" for="su-cal">Daily calories (kcal, optional)</label><input id="su-cal" type="number" step="50" inputmode="numeric" placeholder="e.g. 2000" value="'+esc(SD.cal)+'"><p class="muted">Calories are optional. Leave this blank if you do not want to track them. You can switch them on any time in Settings.</p></section>';
+  h+='<section class="card"><h3>Starter activities</h3><p class="muted">These are added to get you going. Rename, change or remove them any time in Settings.</p><ul style="margin:8px 0 0;padding-left:20px"><li>Running, 2 a week</li><li>Sport session, once a week</li><li>10k steps, 5 a week</li></ul></section>';
   h+='<p class="muted">Gym rotation, extra activities, sleep, alcohol and colours are all in Settings once you are in.</p>';
   h+=pv?'<button class="btn alt" data-act="setup-close">Close preview</button>':'<button class="btn" data-act="setup-go">Start challenge</button>';
   return h;
@@ -685,8 +685,9 @@ document.addEventListener('click',e=>{
     const hasW0=String(SD.w0||'').trim()!=='',hasWg=String(SD.wg||'').trim()!=='';
     if(hasW0&&!(w0>30&&w0<300)){toast('Enter your current weight in kg, or leave it blank.');return}
     if(hasWg&&!(wg>30&&wg<300)){toast('Enter your goal weight in kg, or leave it blank.');return}
-    if(!(cal>=500&&cal<=10000)){toast('Enter daily calories between 500 and 10000.');return}
-    S=norm(Object.assign({},S,{setupDone:true,name:String(SD.name||'').trim().slice(0,30),start:SD.start,end:addd(SD.start,(len>=14?len:30)-1),wtOn:hasW0||hasWg,w0:hasW0?Math.round(w0*10)/10:'',wg:hasWg?Math.round(wg*10)/10:'',cal:cal,acts:[{id:'run',name:'Running',target:2},{id:'sport',name:'Sport session',target:3},{id:'steps',name:'10k steps',target:5}],rotStart:'',days:{},weights:{}}));
+    const hasCal=String(SD.cal||'').trim()!=='';
+    if(hasCal&&!(cal>=500&&cal<=10000)){toast('Enter daily calories between 500 and 10000, or leave it blank.');return}
+    S=norm(Object.assign({},S,{setupDone:true,name:String(SD.name||'').trim().slice(0,30),start:SD.start,end:addd(SD.start,(len>=14?len:30)-1),wtOn:hasW0||hasWg,w0:hasW0?Math.round(w0*10)/10:'',wg:hasWg?Math.round(wg*10)/10:'',cal:hasCal?cal:CAL,calOn:hasCal,acts:[{id:'run',name:'Running',target:2},{id:'sport',name:'Sport session',target:1},{id:'steps',name:'10k steps',target:5}],rotStart:'',days:{},weights:{}}));
     SD=null;sel=null;view='today';persist();render();window.scrollTo(0,0);
     toast('You are set. Add extra activities any time in Settings.');
   }
