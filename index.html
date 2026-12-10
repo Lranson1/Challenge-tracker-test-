@@ -163,6 +163,11 @@ input.vh:focus-visible+*{outline:2px solid var(--ink)}
 .mpick.sel{border:2px solid var(--ink);font-weight:600}
 .mpick:disabled{opacity:.5}
 .mform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.mform.hp{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.mbar i.prot{background:var(--lime)}
+:root:not([data-theme="dark"]) .mbar i.prot{background:var(--event)}
+.mchip .mp{font-size:11px;color:var(--ink2)}
+.mhead .good{color:var(--brand);font-weight:600}
 .mform input{width:100%}
 .mform .btn{min-height:42px;padding:0 14px}
 .lnk{align-self:flex-start;color:var(--ink2);font-size:13px;text-decoration:underline;min-height:32px}
@@ -268,7 +273,7 @@ function applyLook(){
     if(S.mode==='black')r.setAttribute('data-black','1');else r.removeAttribute('data-black');themeSet=true
   }catch(e){}
 }
-const DEF={v:1,scheme:'green',mode:'light',name:'',start:'2026-12-06',end:'2027-01-20',restEvery:6,rotStart:'',rot:['Push','Pull','Legs'],cal:1800,evMax:3,sleep:'off',sleepT:80,alc:'off',gymOn:true,calOn:true,setupDone:false,w0:83.5,wg:80,acts:[{id:'run',name:'5 km+ run',target:2},{id:'pb',name:'Pickleball',target:3}],days:{},weights:{}};
+const DEF={v:1,scheme:'green',mode:'light',name:'',start:'2026-12-06',end:'2027-01-20',restEvery:6,rotStart:'',rot:['Push','Pull','Legs'],cal:1800,evMax:3,sleep:'off',sleepT:80,alc:'off',gymOn:true,calOn:true,protOn:false,pg:160,setupDone:false,w0:83.5,wg:80,acts:[{id:'run',name:'5 km+ run',target:2},{id:'pb',name:'Pickleball',target:3}],days:{},weights:{}};
 function applyCfg(){
   const c=+S.cal,e=parseInt(S.evMax,10),a=+S.w0,g=+S.wg;
   CAL=c>=500&&c<=10000?c:1800;
@@ -403,7 +408,7 @@ function rotStart(){return keys.indexOf(S.rotStart)>-1?S.rotStart:START}
 const dayOf=k=>S.days[k]||{};
 const sleepMode=()=>['off','opt','req'].indexOf(S.sleep)>-1?S.sleep:'off';
 const sleepT=()=>{const v=Math.round(+S.sleepT);return v>=1&&v<=100?v:80};
-const gymOn=()=>S.gymOn!==false,calOn=()=>S.calOn!==false,wtOn=()=>S.wtOn!==false;
+const gymOn=()=>S.gymOn!==false,calOn=()=>S.calOn!==false,protOn=()=>S.protOn===true,PG=()=>{const g=+S.pg;return g>=10&&g<=500?Math.round(g):160},wtOn=()=>S.wtOn!==false;
 const alcMode=()=>['off','opt','req'].indexOf(S.alc)>-1?S.alc:'off';
 const alcOk=k=>alcMode()!=='req'||!!dayOf(k).alc;
 const sleepOk=k=>sleepMode()!=='req'||(+dayOf(k).sleep>=sleepT());
@@ -417,9 +422,10 @@ let confirmEnd=false,editM=-1;
 const MEAL_MAX=8;
 function getMeals(d){
   const m=Array.isArray(d.meals)?d.meals:(d.kcal?[{n:'Logged',k:d.kcal}]:[]);
-  return m.filter(x=>x&&isFinite(+x.k)&&+x.k>0).slice(0,MEAL_MAX).map(x=>({n:String(x.n||'Meal').slice(0,20),k:Math.round(+x.k)}));
+  return m.filter(x=>x&&isFinite(+x.k)&&+x.k>0).slice(0,MEAL_MAX).map(x=>{const o={n:String(x.n||'Meal').slice(0,20),k:Math.round(+x.k)};if(isFinite(+x.p)&&+x.p>0)o.p=Math.round(+x.p);return o});
 }
 const mealTotal=d=>getMeals(d).reduce((s,x)=>s+x.k,0);
+const protTotal=d=>getMeals(d).reduce((s,x)=>s+(x.p||0),0);
 function setMeals(k,arr){S.days[k]=Object.assign({},dayOf(k),{meals:arr,kcal:0});persist()}
 let mSel='';
 function mealsBlock(d,ed){
@@ -427,11 +433,13 @@ function mealsBlock(d,ed){
   const cur=editM>=0&&ms[editM]?ms[editM]:null;
   let h='<div class="meals"><div class="mhead"><b>Calories</b><span class="num">'+CAL.toLocaleString('en-AU')+' goal</span><span class="num">'+tot+' eaten</span><span class="num '+(left<0?'warn':'')+'">'+(left<0?(-left)+' over':left+' left')+'</span></div>';
   h+='<div class="mbar" role="img" aria-label="'+tot+' of '+CAL+' calories eaten"><i class="'+(left<0?'over':'')+'" style="width:'+pct+'%"></i></div>';
+  if(protOn()){const pt=protTotal(d),pg=PG(),pl=pg-pt,pp=Math.min(100,Math.round(pt/pg*100));
+    h+='<div class="mhead"><b>Protein</b><span class="num">'+pg+' g goal</span><span class="num">'+pt+' g eaten</span><span class="num '+(pl<=0?'good':'')+'">'+(pl<=0?'Goal hit':pl+' g to go')+'</span></div><div class="mbar" role="img" aria-label="'+pt+' of '+pg+' grams of protein eaten"><i class="prot" style="width:'+pp+'%"></i></div>'}
   if(ms.length){
-    h+='<div class="mgrid c'+ms.length+'">'+ms.map((x,i)=>'<button class="mchip'+(i===editM?' sel':'')+'" data-act="medit" data-i="'+i+'"'+(ed?'':' disabled')+'><span class="mn">'+esc(x.n)+'</span><span class="mk num">'+x.k+'</span></button>').join('')+'</div>';
+    h+='<div class="mgrid c'+ms.length+'">'+ms.map((x,i)=>'<button class="mchip'+(i===editM?' sel':'')+'" data-act="medit" data-i="'+i+'"'+(ed?'':' disabled')+'><span class="mn">'+esc(x.n)+'</span><span class="mk num">'+x.k+'</span>'+(protOn()&&x.p?'<span class="mp num">'+x.p+'g</span>':'')+'</button>').join('')+'</div>';
   }else h+='<p class="muted">Nothing logged yet. Add breakfast, lunch, snacks and the running total shows above.</p>';
   h+='<div class="mpicks" role="group" aria-label="Quick meal names">'+['Breakfast','Lunch','Dinner','Snack','Dessert','Drink'].map(n=>'<button type="button" class="mpick'+(n===mSel?' sel':'')+'" data-act="mpick" data-n="'+n+'" aria-pressed="'+(n===mSel?'true':'false')+'"'+(ed?'':' disabled')+'>'+n+'</button>').join('')+'</div>';
-  h+='<div class="mform"><input id="mkcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal" aria-label="Calories" value="'+(cur?cur.k:'')+'"'+(ed?'':' disabled')+'>';
+  h+='<div class="mform'+(protOn()?' hp':'')+'"><input id="mkcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal" aria-label="Calories" value="'+(cur?cur.k:'')+'"'+(ed?'':' disabled')+'>'+(protOn()?'<input id="mprot" type="number" inputmode="numeric" min="0" max="500" placeholder="protein g" aria-label="Protein in grams" value="'+(cur&&cur.p?cur.p:'')+'"'+(ed?'':' disabled')+'>':'');
   if(cur)h+='<button class="btn" data-act="msave"'+(ed?'':' disabled')+'>Save</button></div><div class="two"><button class="btn danger" data-act="mdel"'+(ed?'':' disabled')+'>Delete</button><button class="btn alt" data-act="mcancel">Cancel</button></div>';
   else h+='<button class="btn" data-act="madd"'+((ed&&ms.length<MEAL_MAX)?'':' disabled')+'>Add</button></div>'+(ms.length>=MEAL_MAX?'<p class="muted">8 entries is the max for one day.</p>':'');
   return h+'</div>';
@@ -439,14 +447,15 @@ function mealsBlock(d,ed){
 function readMeal(){
   const n=String(mSel||'Meal').slice(0,20),v=Math.round(parseFloat(document.getElementById('mkcal').value));
   if(!(v>=1&&v<=5000)){toast('Enter calories between 1 and 5000.');return null}
-  return {n,k:v};
+  const pv=protOn()?Math.round(parseFloat((document.getElementById('mprot')||{}).value)):NaN;if(protOn()&&isFinite(pv)&&(pv<0||pv>500)){toast('Enter protein between 0 and 500 g.');return null}
+  const o={n,k:v};if(isFinite(pv)&&pv>0)o.p=pv;return o;
 }
 function hasActivity(){return keys.some(k=>{const d=S.days[k];return d&&(d.gym||d.cal||d.run||d.pb||d.ev||d.kcal||(d.meals&&d.meals.length)||d.evt||d.evn||d.sleep||d.alc||S.acts.some(a=>d[a.id]))})||Object.keys(S.weights).length>0}
 const settingsLocked=()=>today()>=START&&hasActivity();
 function actsCard(dis){
   let h='<section class="card" id="acts-card"><button class="advbtn first" data-act="actst" aria-expanded="'+actsOpen+'"><span>Daily activities</span>'+svg(actsOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button>';
   if(!actsOpen)return h+'</section>';
-  h+='<p class="muted">Switch gym, calories and weight tracking on or off, then add, rename or remove other activities and set a weekly goal for each.</p><div class="list">'+[['gym','Gym sessions','Training and rest days',gymOn()],['cal','Calories','Daily food goal and meal log',calOn()],['wt','Weight tracking','Weigh-ins, start and goal weight',wtOn()]].map(x=>'<button class="row'+(x[3]?' on':'')+'" data-act="builtin" data-f="'+x[0]+'"'+((x[0]==='wt'?(dis&&wtOn()):dis)?' disabled':'')+' aria-pressed="'+x[3]+'"><span class="box">'+CHECK+'</span><span class="rt"><b>'+x[1]+'</b><small>'+x[2]+'</small></span></button>').join('')+'</div><div class="acts">';
+  h+='<p class="muted">Switch gym, calories and weight tracking on or off, then add, rename or remove other activities and set a weekly goal for each.</p><div class="list">'+[['gym','Gym sessions','Training and rest days',gymOn()],['cal','Calories','Daily food goal and meal log',calOn()],['prot','Protein','Add protein to each meal and show a second bar',protOn()],['wt','Weight tracking','Weigh-ins, start and goal weight',wtOn()]].map(x=>'<button class="row'+(x[3]?' on':'')+'" data-act="builtin" data-f="'+x[0]+'"'+((x[0]==='wt'?(dis&&wtOn()):x[0]==='prot'?false:dis)?' disabled':'')+' aria-pressed="'+x[3]+'"><span class="box">'+CHECK+'</span><span class="rt"><b>'+x[1]+'</b><small>'+x[2]+'</small></span></button>').join('')+'</div><div class="acts">';
   S.acts.forEach(a=>{h+='<div class="arow"><input type="text" maxlength="40" aria-label="Activity name" data-an="'+a.id+'" value="'+esc(a.name)+'"'+dis+'><input type="number" min="1" max="7" inputmode="numeric" aria-label="Times per week" data-at="'+a.id+'" value="'+a.target+'"'+dis+'><span class="muted">/ wk</span><button class="x" data-act="adel" data-id="'+a.id+'" aria-label="Delete '+esc(a.name)+'"'+dis+'>'+svg('<path d="M6 6l12 12M18 6L6 18"/>',18)+'</button></div>'});
   h+='</div><button class="btn alt" data-act="aadd"'+((dis||S.acts.length>=8)?' disabled':'')+'>Add an activity</button></section>';
   return h;
@@ -600,7 +609,7 @@ function vSettings(){
   const locked=settingsLocked(),dis=locked?' disabled':'';
   const sc=SCHEMES.some(x=>x[0]===S.scheme)?S.scheme:'green',md=(S.mode==='dark'||S.mode==='black')?S.mode:'light';
   h+='<section class="card"><button class="advbtn first" data-act="adv" aria-expanded="'+advOpen+'"><span>Challenge</span>'+svg(advOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button></section>';
-  if(advOpen)h+='<section class="card"><label class="muted" for="c-name">Challenge name</label><input id="c-name" type="text" maxlength="30" placeholder="'+N+' day challenge" value="'+esc(S.name||'')+'">'+'<label class="muted" for="rest">Take a rest day after every</label><select id="rest"'+dis+'>'+[1,2,3,4,5,6,7].map(n=>'<option value="'+n+'"'+(n===re?' selected':'')+'>'+n+(n===1?' training day':' training days')+'</option>').join('')+'</select>'+rotEditor(dis)+'<label class="muted" for="rotstart">Start the rotation on</label><select id="rotstart"'+dis+'>'+keys.slice(0,14).map(k=>'<option value="'+k+'"'+(k===rotStart()?' selected':'')+'>'+fmt(k)+'</option>').join('')+'</select><div class="cfg"><label class="muted" for="c-start">Challenge starts</label><input id="c-start" type="date" value="'+START+'"'+dis+'><label class="muted" for="c-end">Challenge ends</label><input id="c-end" type="date" value="'+END+'"'+dis+'>'+(wtOn()?'<label class="muted" for="c-w0">Start weight (kg)</label><input id="c-w0" data-cfg="w0" type="number" step="0.1" inputmode="decimal" placeholder="Optional" value="'+(W0==null?'':W0)+'"'+(locked&&W0!=null?' disabled':'')+'><label class="muted" for="c-wg">Goal weight (kg)</label><input id="c-wg" data-cfg="wg" type="number" step="0.1" inputmode="decimal" placeholder="Optional" value="'+(WG==null?'':WG)+'"'+(locked&&WG!=null?' disabled':'')+'>':'')+(calOn()?'<label class="muted" for="c-cal">Daily calories (kcal)</label><input id="c-cal" data-cfg="cal" type="number" step="50" inputmode="numeric" value="'+CAL+'"'+dis+'>':'')+'<label class="muted" for="c-ev">Event days allowed</label><input id="c-ev" data-cfg="evMax" type="number" min="0" max="10" step="1" inputmode="numeric" value="'+EV_MAX+'"'+dis+'><label class="muted" for="c-sleep">Sleep score</label><select id="c-sleep">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===sleepMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+(sleepMode()==='req'?'<label class="muted" for="c-sleept">Minimum sleep score</label><input id="c-sleept" type="number" min="1" max="100" step="1" inputmode="numeric" value="'+sleepT()+'"'+dis+'>':'')+'<label class="muted" for="c-alc">No alcohol</label><select id="c-alc">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===alcMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+'</div><p class="muted">Your gym sessions keep rotating across your training days. Days before the rotation starts show as rest. Changing settings reshuffles the whole plan.</p>'+(locked?'<p class="warn">Locked in. These can&#39;t be changed while your challenge is running.</p>':'')+'</section>';
+  if(advOpen)h+='<section class="card"><label class="muted" for="c-name">Challenge name</label><input id="c-name" type="text" maxlength="30" placeholder="'+N+' day challenge" value="'+esc(S.name||'')+'">'+'<label class="muted" for="rest">Take a rest day after every</label><select id="rest"'+dis+'>'+[1,2,3,4,5,6,7].map(n=>'<option value="'+n+'"'+(n===re?' selected':'')+'>'+n+(n===1?' training day':' training days')+'</option>').join('')+'</select>'+rotEditor(dis)+'<label class="muted" for="rotstart">Start the rotation on</label><select id="rotstart"'+dis+'>'+keys.slice(0,14).map(k=>'<option value="'+k+'"'+(k===rotStart()?' selected':'')+'>'+fmt(k)+'</option>').join('')+'</select><div class="cfg"><label class="muted" for="c-start">Challenge starts</label><input id="c-start" type="date" value="'+START+'"'+dis+'><label class="muted" for="c-end">Challenge ends</label><input id="c-end" type="date" value="'+END+'"'+dis+'>'+(wtOn()?'<label class="muted" for="c-w0">Start weight (kg)</label><input id="c-w0" data-cfg="w0" type="number" step="0.1" inputmode="decimal" placeholder="Optional" value="'+(W0==null?'':W0)+'"'+(locked&&W0!=null?' disabled':'')+'><label class="muted" for="c-wg">Goal weight (kg)</label><input id="c-wg" data-cfg="wg" type="number" step="0.1" inputmode="decimal" placeholder="Optional" value="'+(WG==null?'':WG)+'"'+(locked&&WG!=null?' disabled':'')+'>':'')+(calOn()?'<label class="muted" for="c-cal">Daily calories (kcal)</label><input id="c-cal" data-cfg="cal" type="number" step="50" inputmode="numeric" value="'+CAL+'"'+dis+'>':'')+(protOn()?'<label class="muted" for="c-pg">Daily protein goal (g)</label><input id="c-pg" data-cfg="pg" type="number" step="5" inputmode="numeric" value="'+PG()+'">':'')+'<label class="muted" for="c-ev">Event days allowed</label><input id="c-ev" data-cfg="evMax" type="number" min="0" max="10" step="1" inputmode="numeric" value="'+EV_MAX+'"'+dis+'><label class="muted" for="c-sleep">Sleep score</label><select id="c-sleep">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===sleepMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+(sleepMode()==='req'?'<label class="muted" for="c-sleept">Minimum sleep score</label><input id="c-sleept" type="number" min="1" max="100" step="1" inputmode="numeric" value="'+sleepT()+'"'+dis+'>':'')+'<label class="muted" for="c-alc">No alcohol</label><select id="c-alc">'+[['off','Off'],['opt','Optional extra (not required)'],['req','Required to complete a day']].map(x=>'<option value="'+x[0]+'"'+(x[0]===alcMode()?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'+'</div><p class="muted">Your gym sessions keep rotating across your training days. Days before the rotation starts show as rest. Changing settings reshuffles the whole plan.</p>'+(locked?'<p class="warn">Locked in. These can&#39;t be changed while your challenge is running.</p>':'')+'</section>';
   h+=actsCard(dis);
   h+='<section class="card"><button class="advbtn first" data-act="col" aria-expanded="'+colOpen+'"><span>Appearance</span>'+svg(colOpen?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',20)+'</button>'+(colOpen?'<div class="muted" id="lbl-scheme">Colour scheme</div><div class="swatches" role="group" aria-labelledby="lbl-scheme">'+SCHEMES.map(x=>'<button class="sw'+(x[0]===sc?' on':'')+'" data-act="scheme" data-s="'+x[0]+'" aria-label="'+x[1]+'" aria-pressed="'+(x[0]===sc)+'" style="--sa:'+x[2]+';--sd:'+x[3]+'"></button>').join('')+'</div>'+'<div class="muted" id="lbl-mode">Appearance</div><div class="seg" role="group" aria-labelledby="lbl-mode">'+MODES.map(x=>'<button data-act="mode" data-m="'+x[0]+'" aria-pressed="'+(x[0]===md)+'" class="'+(x[0]===md?'on':'')+'">'+x[1]+'</button>').join('')+'</div>':'')+'</section>';
   h+='<section class="card"><h3>Feedback</h3><p class="muted">Ideas, bugs or just want to say hi? Join the Challengers on Discord.</p><a class="btn" href="https://discord.gg/frHcdHnmm3" target="_blank" rel="noopener noreferrer">Join our Discord</a></section>';
@@ -674,7 +683,7 @@ document.addEventListener('click',e=>{
   else if(a==='go'){sel=b.dataset.k;view='today';render();window.scrollTo(0,0)}
   else if(a==='tab'){view=b.dataset.v;confirmEnd=false;render();window.scrollTo(0,0)}
   else if(a==='aadd'){if(settingsLocked()||S.acts.length>=8)return;S.acts=S.acts.concat([{id:'a'+Date.now().toString(36),name:'New activity',target:1}]);persist();render()}
-  else if(a==='builtin'){if(b.dataset.f==='wt'){if(settingsLocked()&&wtOn()){toast('Weight tracking is locked while a challenge is running.');return}S.wtOn=!wtOn();persist();render();return}if(settingsLocked())return;if(b.dataset.f==='gym')S.gymOn=!gymOn();else S.calOn=!calOn();persist();render()}
+  else if(a==='builtin'){if(b.dataset.f==='prot'){S.protOn=!protOn();persist();render();return}if(b.dataset.f==='wt'){if(settingsLocked()&&wtOn()){toast('Weight tracking is locked while a challenge is running.');return}S.wtOn=!wtOn();persist();render();return}if(settingsLocked())return;if(b.dataset.f==='gym')S.gymOn=!gymOn();else S.calOn=!calOn();persist();render()}
   else if(a==='setup-preview'){previewSetup=true;sdInit();render();window.scrollTo(0,0)}
   else if(a==='setup-close'){previewSetup=false;SD=null;view='settings';render();window.scrollTo(0,0)}
   else if(a==='setup-go'){
@@ -719,7 +728,7 @@ document.addEventListener('click',e=>{
     Object.keys(photos).forEach(x=>{try{localStorage.removeItem(PHK+x)}catch(e){}photos[x]=''});
     if(photoCol)photoCol.get().then(s=>s.docs.forEach(d=>photoCol.doc(d.id).delete().catch(()=>{}))).catch(()=>{});
     const tm=addd(today(),1);
-    S=norm({scheme:S.scheme,mode:S.mode,name:S.name,acts:S.acts,restEvery:S.restEvery,rot:S.rot,cal:S.cal,evMax:S.evMax,sleep:S.sleep,sleepT:S.sleepT,alc:S.alc,gymOn:S.gymOn,calOn:S.calOn,wtOn:S.wtOn,setupDone:true,w0:latestW()==null?'':latestW(),wg:S.wg,start:tm,end:addd(tm,45)});
+    S=norm({scheme:S.scheme,mode:S.mode,name:S.name,acts:S.acts,restEvery:S.restEvery,rot:S.rot,cal:S.cal,evMax:S.evMax,sleep:S.sleep,sleepT:S.sleepT,alc:S.alc,gymOn:S.gymOn,calOn:S.calOn,wtOn:S.wtOn,protOn:S.protOn,pg:S.pg,setupDone:true,w0:latestW()==null?'':latestW(),wg:S.wg,start:tm,end:addd(tm,45)});
     confirmEnd=false;sel=null;view='settings';advOpen=true;persist();render();window.scrollTo(0,0);
     toast('Challenge ended. Set your new dates and go again.');
   }
@@ -769,7 +778,7 @@ document.addEventListener('change',e=>{
   else if(t.dataset&&t.dataset.cfg){
     const f=t.dataset.cfg,v=parseFloat(t.value);
     if((f==='w0'||f==='wg')&&t.value.trim()===''){S[f]='';persist();render();return}
-    const ok=isFinite(v)&&((f==='w0'||f==='wg')?(v>30&&v<300):f==='cal'?(v>=500&&v<=10000):(v>=0&&v<=10));
+    const ok=isFinite(v)&&((f==='w0'||f==='wg')?(v>30&&v<300):f==='cal'?(v>=500&&v<=10000):f==='pg'?(v>=10&&v<=500):(v>=0&&v<=10));
     if(ok){S[f]=(f==='w0'||f==='wg')?Math.round(v*10)/10:Math.round(v);persist()}
     render();
   }
